@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.0
 
 - New `GlassMaterial.selectionSpill`: how much of the selected plate's light gets out of the plate —
   the halo round it, the rim catching it, the glow round the labels on it. `liquid` and `matte` keep it
