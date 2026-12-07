@@ -111,8 +111,9 @@ Every property is a field of the `GlassMaterial` data class — `copy()` it: rim
 `inkDepth`, `inkReflection`, `inkGlow`, `lampReach`, the fine line of light along the edge (`hairline`,
 as bright as the `rim` unless set, `farHairline` for the far side, `hairlineWidth`, and `hairlineFocus`,
 how much it gathers into glints), `saturation` (the page's colour through the glass), `rimGlow` (an even
-light just inside the edge) and `shadow`. `edge`, `rim` and `specular` are the acrylic slab's shading:
-liquid glass keeps them at 0.
+light just inside the edge), `shadow` and `selectionSpill` (how much of the selected plate's light gets
+out of it, onto the rim and round its labels). `edge`, `rim` and `specular` are the acrylic slab's
+shading: liquid glass keeps them at 0, and keeps its selection's light inside the plate.
 
 ### Lights
 

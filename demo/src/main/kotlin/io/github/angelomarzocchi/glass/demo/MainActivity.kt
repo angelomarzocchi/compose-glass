@@ -155,6 +155,7 @@ private class LabState(dark: Boolean) {
     var saturation by mutableFloatStateOf(0f)
     var rimGlow by mutableFloatStateOf(0f)
     var shadow by mutableFloatStateOf(0f)
+    var selectionSpill by mutableFloatStateOf(0f)
 
     // Off unless asked for: liquid glass is still glass with the phone still.
     var tilt by mutableStateOf(false)
@@ -182,6 +183,7 @@ private class LabState(dark: Boolean) {
         saturation = m.saturation
         rimGlow = m.rimGlow
         shadow = m.shadow
+        selectionSpill = m.selectionSpill
     }
 
     fun material(): GlassMaterial = preset.material(dark, finish).copy(
@@ -201,6 +203,7 @@ private class LabState(dark: Boolean) {
         saturation = saturation,
         rimGlow = rimGlow,
         shadow = shadow,
+        selectionSpill = selectionSpill,
     )
 }
 
@@ -557,6 +560,7 @@ private fun Panel(state: LabState, backdrop: GlassBackdrop, roomLight: () -> Off
             LabSlider("Glint (line gathered)", state.hairlineFocus, 0.5f..5f, "%.1f".format(state.hairlineFocus)) { state.hairlineFocus = it }
             LabSlider("Glow inside the rim", state.rimGlow, 0f..0.6f, percent(state.rimGlow)) { state.rimGlow = it }
             LabSlider("Shadow", state.shadow, 0f..0.6f, percent(state.shadow)) { state.shadow = it }
+            LabSlider("Selection light spilling out", state.selectionSpill, 0f..1f, percent(state.selectionSpill)) { state.selectionSpill = it }
             LabSlider("Finger light reach", state.lampReach, 12f..90f, "${state.lampReach.toInt()} dp") { state.lampReach = it }
         }
     }

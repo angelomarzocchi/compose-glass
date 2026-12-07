@@ -137,6 +137,10 @@ public fun Modifier.glassBackdrop(backdrop: GlassBackdrop): Modifier = this
  *   without a side of it in shade. 0 for none.
  * @param shadow how dark the soft shadow the glass casts under itself is, 0 for none. It is drawn by the
  *   glass, round its shape, and is clipped away where the surface's parent clips.
+ * @param selectionSpill how much of the selected plate's light gets out of it: into the body round the
+ *   plate, onto the rim near it, and as a glow round the marks it holds. 1 is the acrylic's light left on
+ *   inside, that the rim catches as it goes by; 0 keeps it to the plate — a clean plate and crisp labels
+ *   on it, as liquid glass has it.
  */
 @Immutable
 public data class GlassMaterial(
@@ -161,6 +165,7 @@ public data class GlassMaterial(
     val saturation: Float = 1f,
     val rimGlow: Float = 0f,
     val shadow: Float = 0f,
+    val selectionSpill: Float = 1f,
 ) {
     public companion object {
         /**
@@ -250,6 +255,9 @@ public data class GlassMaterial(
             saturation = 1.5f,
             rimGlow = if (dark) 0.12f else 0.18f,
             shadow = if (dark) 0.3f else 0.12f,
+            // The selected plate is a plate: its colour stays inside it, and the labels on it stay sharp.
+            // Spilled, it tinted the rim beside it and haloed the label with the plate's ink.
+            selectionSpill = 0f,
         )
 
         private fun matteEnd(dark: Boolean) = liquidEnd(dark).copy(
@@ -307,6 +315,7 @@ public fun lerp(start: GlassMaterial, stop: GlassMaterial, fraction: Float): Gla
         saturation = mix(start.saturation, stop.saturation),
         rimGlow = mix(start.rimGlow, stop.rimGlow),
         shadow = mix(start.shadow, stop.shadow),
+        selectionSpill = mix(start.selectionSpill, stop.selectionSpill),
     )
 }
 
@@ -564,6 +573,7 @@ private class GlassPrograms {
         body.set("lamp", lighting.lamp.x, lighting.lamp.y, lighting.lampOn, material.lampReach.toPx())
         body.set("lampColor", lighting.lampColor.red, lighting.lampColor.green, lighting.lampColor.blue)
         body.setSelection(lighting)
+        body.set("spill", material.selectionSpill)
         body.set("selColor", lighting.selectionColor.red, lighting.selectionColor.green, lighting.selectionColor.blue)
         body.set("dark", if (dark) 1f else 0f)
         body.set("saturation", material.saturation)
@@ -590,6 +600,7 @@ private class GlassPrograms {
             ink.set("lampColor", lighting.lampColor.red, lighting.lampColor.green, lighting.lampColor.blue)
             ink.set("lampInk", lighting.lampInk.red, lighting.lampInk.green, lighting.lampInk.blue)
             ink.setSelection(lighting)
+            ink.set("spill", material.selectionSpill)
             ink.set("selInk", lighting.selectionInk.red, lighting.selectionInk.green, lighting.selectionInk.blue)
             ink.set("glow", material.inkGlow.toPx())
             ink.effect()

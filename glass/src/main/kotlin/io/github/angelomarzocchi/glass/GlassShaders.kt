@@ -37,7 +37,7 @@ float2 boxNormal(float2 p, float2 b, float r) {
  * second value; the third, how much the line gathers where it faces the light), a shade on the other,
  * a whiter rim seen edge-on — and by two lights inside it: [lamp], under the finger, which the rim
  * carries further than the body; and [sel], the plate of the selected tab, whose light the rim
- * catches near it.
+ * catches near it — as much of it as [spill] lets out of the plate.
  *
  * Liquid glass leaves the slab's shading out and keeps three things instead: the page seen through it
  * a little richer in colour ([saturation]), an even light inside the rim ([rimGlow]) that shows its
@@ -66,6 +66,7 @@ uniform float4 lamp;
 uniform float3 lampColor;
 uniform float4 sel;
 uniform float selOn;
+uniform float spill;
 uniform float3 selColor;
 uniform float dark;
 uniform float saturation;
@@ -165,8 +166,9 @@ half4 main(float2 fc) {
     float2 sb = max((sel.zw - sel.xy) * 0.5, float2(0.5));
     float ds = box(q - sc, sb, min(sb.x, sb.y));
     float core = 1.0 - smoothstep(-2.0, 2.0, ds);
-    float halo = exp(-max(ds, 0.0) / (max(bevel, 1.0) * 0.8));
-    float caught = band * exp(-max(ds, 0.0) / (max(bevel, 1.0) * 2.2));
+    // What gets out of the plate: a halo round it, and the rim near it catching it.
+    float halo = spill * exp(-max(ds, 0.0) / (max(bevel, 1.0) * 0.8));
+    float caught = spill * band * exp(-max(ds, 0.0) / (max(bevel, 1.0) * 2.2));
     float selLight = selOn * (core * 0.4 + halo * 0.15 + caught * 0.6);
 
     // Light screens what it falls on: it brightens the dark, and never burns the bright to white.
@@ -188,7 +190,8 @@ half4 main(float2 fc) {
  * ([refraction] is already scaled by how deep); mirrored and squeezed into the rim, which is the
  * polished wall of a thick block seen from above ([reflection]): nearer the rim it shows what is
  * further in, so the image is squeezed and turned over, and a little soft; and lit from inside —
- * turned [selInk] in the selected plate's light and [lampInk] under the lamp, with a [glow] round it.
+ * turned [selInk] in the selected plate's light and [lampInk] under the lamp, with a [glow] round it
+ * (round the selected marks only as much as [spill] says).
  */
 internal const val GlassInkShader = """
 uniform shader content;
@@ -202,6 +205,7 @@ uniform float3 lampColor;
 uniform float3 lampInk;
 uniform float4 sel;
 uniform float selOn;
+uniform float spill;
 uniform float3 selInk;
 uniform float glow;
 $Box
@@ -251,7 +255,7 @@ half4 main(float2 fc) {
 
     // The glow round a lit mark: eight reads of what is engraved, only where a light is on. Unlit — most
     // of the surface, most of the time — the engraving costs one read.
-    float shine = clamp(selLit * 0.45 + lampLit * 0.5, 0.0, 1.0);
+    float shine = clamp(selLit * 0.45 * spill + lampLit * 0.5, 0.0, 1.0);
     float halo = 0.0;
     if (shine > 0.002 && alpha < 0.999) {
         for (int i = 0; i < 8; i++) {

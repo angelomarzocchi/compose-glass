@@ -67,6 +67,8 @@ Never on liquid glass, unless asked:
 - `refraction × falloff` above `bevel` — the page at the rim folds over itself and shows twice.
 - `inkReflection` above 0 — labels mirrored into the rim read as a glitch, and cost a pass every frame.
 - `inkDepth` above 0 — labels in the flat middle do not bend anyway, and it costs a pass every frame.
+- `selectionSpill` above 0 — the plate's colour leaks onto the rim beside it as a haze, and the label on
+  the plate gets a soft halo that reads as blur.
 - `rememberTiltKeyLight()` — it only moves the glints, and redraws the glass while the phone is in hand.
 
 ## Recipes

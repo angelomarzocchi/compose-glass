@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- New `GlassMaterial.selectionSpill`: how much of the selected plate's light gets out of the plate —
+  the halo round it, the rim catching it, the glow round the labels on it. `liquid` and `matte` keep it
+  at 0: on a pale bar the plate's colour hazed the rim beside it, and the white label on the plate had a
+  halo that read as blur. `clear`, `lens` and `frosted` keep 1 and look as they did.
+- `GlassMaterial` has a new field: rebuild against this version.
+
 ## 2.0.0
 
 Liquid glass, faster, and on every device. Upgrading from 1.x:
