@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.0
+
+- The bottom corners can have a radius of their own: `GlassSurface(bottomCornerRadius = …)`, and
+  `bottomRadius` on `GlassPainter.drawBody` and `inkEffect` (the top corners keep `cornerRadius` /
+  `radius`). A sheet that floats inside a frame at the top and over the screen's rounded corners at the
+  bottom can follow both: each corner's radius is the outer one less the gap. Drawn by the AGSL
+  programs and by the frosted and tinted glass of older devices alike. Left out, nothing changes.
+
 ## 2.1.0
 
 - New `GlassMaterial.selectionSpill`: how much of the selected plate's light gets out of the plate —

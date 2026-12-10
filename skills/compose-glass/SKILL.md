@@ -9,7 +9,7 @@ Package `io.github.angelomarzocchi.glass`, from JitPack:
 
 ```kotlin
 // settings.gradle.kts: repositories { google(); mavenCentral(); maven("https://jitpack.io") }
-implementation("com.github.angelomarzocchi:compose-glass:2.1.0")
+implementation("com.github.angelomarzocchi:compose-glass:2.2.0")
 ```
 
 minSdk 24, no Material dependency. Full glass on Android 13+ (AGSL); below that, or on a modest phone,
@@ -109,6 +109,7 @@ GlassSurface(
     material = GlassMaterial.liquid(dark, finish = 0.3f),
     modifier = Modifier.size(280.dp, 64.dp).glassLampFollowsFinger(lamp),
     cornerRadius = null,     // null = capsule; or e.g. 28.dp
+    bottomCornerRadius = 44.dp, // optional: the bottom corners' own radius (default: cornerRadius)
     lamp = lamp,             // the finger's light: the same instance as in glassLampFollowsFinger
     dark = dark,             // light adds up on dark glass, shows as colour on pale glass
     lampInk = accent,        // what marks turn under the finger on pale glass (white on dark glass)

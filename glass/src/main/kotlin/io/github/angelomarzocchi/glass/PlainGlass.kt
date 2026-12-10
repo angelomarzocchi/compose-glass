@@ -46,11 +46,14 @@ import kotlin.math.sqrt
  */
 internal class PlainGlass(private val layer: GraphicsLayer) {
     private val outline = Path()
+    private val edge = Path()
     private var shadowPaint: Paint? = null
 
     private var effectFrost = -1f
     private var effectSaturation = -1f
     private var recordedSize = IntSize.Zero
+    private var recordedRadius = -1f
+    private var recordedBottom = -1f
     private var recordedAt = Offset.Unspecified
     private var recordedSource: GraphicsLayer? = null
     private var recordedFrom = Offset.Unspecified
@@ -63,32 +66,32 @@ internal class PlainGlass(private val layer: GraphicsLayer) {
         lighting: GlassLighting,
         shape: Rect,
         radius: Float,
+        bottomRadius: Float,
         dark: Boolean,
     ) {
         if (shape.width <= 0f || shape.height <= 0f) return
-        val corner = CornerRadius(radius)
         outline.reset()
-        outline.addRoundRect(RoundRect(shape, corner))
+        outline.addRoundRect(roundRect(shape, radius, bottomRadius))
 
-        drawShadow(material, shape, radius)
+        drawShadow(material, shape, radius, bottomRadius)
 
         val frosted = quality != GlassQuality.Tinted && Build.VERSION.SDK_INT >= 31
-        if (frosted) drawFrostedPage(backdrop, origin, material, shape, radius)
+        if (frosted) drawFrostedPage(backdrop, origin, material, shape, radius, bottomRadius)
 
         // More body than the full glass: with nothing bent at the rim, the tint is what says it is glass,
         // and what keeps a label readable over the page.
         val body = if (frosted) material.tintAmount + FrostedBody else TintedBody + material.tintAmount * 0.1f
-        drawRoundRect(material.tint.copy(alpha = body.coerceIn(0f, 0.96f)), shape.topLeft, shape.size, corner)
+        drawPath(outline, material.tint.copy(alpha = body.coerceIn(0f, 0.96f)))
 
         clipPath(outline) {
             drawSelection(lighting, dark)
             drawLamp(material, lighting, dark, shape)
         }
-        drawEdgeLight(material, lighting, shape, radius)
+        drawEdgeLight(material, lighting, shape, radius, bottomRadius)
     }
 
     /** The page under the glass, frosted, its colours a little richer, cut to the shape. */
-    private fun DrawScope.drawFrostedPage(backdrop: GlassBackdrop, origin: Offset, material: GlassMaterial, shape: Rect, radius: Float) {
+    private fun DrawScope.drawFrostedPage(backdrop: GlassBackdrop, origin: Offset, material: GlassMaterial, shape: Rect, radius: Float, bottomRadius: Float) {
         // A still of the page reaches the glass with a frame of its own.
         backdrop.version
         val frost = max(material.frost.toPx(), FallbackFrost.toPx())
@@ -112,12 +115,19 @@ internal class PlainGlass(private val layer: GraphicsLayer) {
             ceil((shape.height + 2 * room) * reduce).toInt().coerceAtLeast(1),
         )
         val at = origin - backdrop.origin
-        if (size != recordedSize || at != recordedAt || backdrop.layer !== recordedSource || from != recordedFrom) {
+        if (size != recordedSize || at != recordedAt || backdrop.layer !== recordedSource || from != recordedFrom || radius != recordedRadius || bottomRadius != recordedBottom) {
             layer.record(size) {
                 scale(reduce, reduce, pivot = Offset.Zero) { translate(-from.x - at.x, -from.y - at.y) { drawLayer(backdrop.layer) } }
             }
-            layer.setRoundRectOutline(Offset(room * reduce, room * reduce), Size(shape.width * reduce, shape.height * reduce), radius * reduce)
+            val cut = Rect(Offset(room * reduce, room * reduce), Size(shape.width * reduce, shape.height * reduce))
+            if (radius == bottomRadius) {
+                layer.setRoundRectOutline(cut.topLeft, cut.size, radius * reduce)
+            } else {
+                layer.setPathOutline(Path().apply { addRoundRect(roundRect(cut, radius * reduce, bottomRadius * reduce)) })
+            }
             layer.clip = true
+            recordedRadius = radius
+            recordedBottom = bottomRadius
             recordedSize = size
             recordedAt = at
             recordedSource = backdrop.layer
@@ -127,7 +137,7 @@ internal class PlainGlass(private val layer: GraphicsLayer) {
     }
 
     /** The glass's soft shadow, round the shape only: the platform draws one for any shape from API 28. */
-    private fun DrawScope.drawShadow(material: GlassMaterial, shape: Rect, radius: Float) {
+    private fun DrawScope.drawShadow(material: GlassMaterial, shape: Rect, radius: Float, bottomRadius: Float) {
         val shadow = material.shadow.coerceIn(0f, 1f)
         if (shadow <= 0f) return
         if (Build.VERSION.SDK_INT < 28) {
@@ -136,11 +146,10 @@ internal class PlainGlass(private val layer: GraphicsLayer) {
             val drop = ShadowDrop.toPx() / 2f
             for (i in 0 until ShadowRings) {
                 val out = ring * (i + 0.5f)
-                drawRoundRect(
+                val around = Rect(shape.left - out, shape.top - out + drop, shape.right + out, shape.bottom + out + drop)
+                drawPath(
+                    Path().apply { addRoundRect(roundRect(around, radius + out, bottomRadius + out)) },
                     color = Color.Black.copy(alpha = shadow * 0.75f * (1f - i / ShadowRings.toFloat())),
-                    topLeft = Offset(shape.left - out, shape.top - out + drop),
-                    size = Size(shape.width + 2 * out, shape.height + 2 * out),
-                    cornerRadius = CornerRadius(radius + out),
                     style = Stroke(width = ring),
                 )
             }
@@ -154,7 +163,7 @@ internal class PlainGlass(private val layer: GraphicsLayer) {
             val native = canvas.nativeCanvas
             native.save()
             native.clipOutPath(outline.asAndroidPath())
-            native.drawRoundRect(shape.left, shape.top, shape.right, shape.bottom, radius, radius, paint)
+            native.drawPath(outline.asAndroidPath(), paint)
             native.restore()
         }
     }
@@ -194,7 +203,7 @@ internal class PlainGlass(private val layer: GraphicsLayer) {
      * on the far side, faint between — the full glass's [GlassMaterial.hairline], [farHairline] and
      * [hairlineFocus], laid along the light's direction across the shape.
      */
-    private fun DrawScope.drawEdgeLight(material: GlassMaterial, lighting: GlassLighting, shape: Rect, radius: Float) {
+    private fun DrawScope.drawEdgeLight(material: GlassMaterial, lighting: GlassLighting, shape: Rect, radius: Float, bottomRadius: Float) {
         val near = material.hairline.coerceIn(0f, 1.5f)
         val far = material.farHairline.coerceIn(0f, 1.5f)
         if (near <= 0f && far <= 0f) return
@@ -224,13 +233,10 @@ internal class PlainGlass(private val layer: GraphicsLayer) {
             end = Offset(centre.x - lx * reach, centre.y - ly * reach),
         )
         val inset = width / 2f
-        drawRoundRect(
-            brush = brush,
-            topLeft = Offset(shape.left + inset, shape.top + inset),
-            size = Size(shape.width - width, shape.height - width),
-            cornerRadius = CornerRadius(max(radius - inset, 0f)),
-            style = Stroke(width = width),
-        )
+        val line = Rect(shape.left + inset, shape.top + inset, shape.right - inset, shape.bottom - inset)
+        edge.reset()
+        edge.addRoundRect(roundRect(line, max(radius - inset, 0f), max(bottomRadius - inset, 0f)))
+        drawPath(edge, brush = brush, style = Stroke(width = width))
     }
 
     /**
@@ -282,6 +288,10 @@ internal class PlainGlass(private val layer: GraphicsLayer) {
             lighting.lampOn > 0f || (lighting.selectionOn > 0f && lighting.selection.width > 0f && lighting.selection.height > 0f)
     }
 }
+
+/** [shape] with top corners of [top] and bottom corners of [bottom]. */
+private fun roundRect(shape: Rect, top: Float, bottom: Float): RoundRect =
+    RoundRect(shape, topLeft = CornerRadius(top), topRight = CornerRadius(top), bottomRight = CornerRadius(bottom), bottomLeft = CornerRadius(bottom))
 
 /** At least this much frost under frosted glass: with no bend, the blur is what says it is glass. */
 private val FallbackFrost = 12.dp

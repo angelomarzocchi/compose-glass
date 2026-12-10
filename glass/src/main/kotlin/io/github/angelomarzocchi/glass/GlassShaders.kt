@@ -11,6 +11,12 @@ package io.github.angelomarzocchi.glass
 
 /** The rounded box's distance field and the outward direction across its edge, shared by both. */
 private const val Box = """
+// The radius of the corner nearest p: the top corners' ([radius] x) above the middle, the bottom
+// corners' (y) below. Each half is a plain rounded box, and the two meet along straight sides.
+float corner(float2 p, float2 b) {
+    return min(p.y < 0.0 ? radius.x : radius.y, min(b.x, b.y));
+}
+
 float box(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + r;
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -50,7 +56,7 @@ internal const val GlassBodyShader = """
 uniform shader content;
 uniform float2 origin;
 uniform float4 shape;
-uniform float radius;
+uniform float2 radius;
 uniform float bevel;
 uniform float refraction;
 uniform float falloff;
@@ -77,13 +83,14 @@ half4 main(float2 fc) {
     float2 q = fc - origin;
     float2 c = (shape.xy + shape.zw) * 0.5;
     float2 b = max((shape.zw - shape.xy) * 0.5, float2(1.0));
-    float r = min(radius, min(b.x, b.y));
     float2 p = q - c;
+    float r = corner(p, b);
     float d = box(p, b, r);
     // The glass's own shadow, the shape moved down and softened: it shows only where the glass does not.
     float shade = 0.0;
     if (shadow.x > 0.0 && d > -1.0) {
-        float ds = box(p - float2(0.0, shadow.z), b, r);
+        float2 ps = p - float2(0.0, shadow.z);
+        float ds = box(ps, b, corner(ps, b));
         shade = shadow.x * (1.0 - smoothstep(-0.5 * shadow.y, shadow.y, ds));
     }
     if (d > 1.0) {
@@ -196,7 +203,7 @@ half4 main(float2 fc) {
 internal const val GlassInkShader = """
 uniform shader content;
 uniform float4 shape;
-uniform float radius;
+uniform float2 radius;
 uniform float bevel;
 uniform float refraction;
 uniform float reflection;
@@ -212,8 +219,8 @@ $Box
 half4 main(float2 fc) {
     float2 c = (shape.xy + shape.zw) * 0.5;
     float2 b = max((shape.zw - shape.xy) * 0.5, float2(1.0));
-    float r = min(radius, min(b.x, b.y));
     float2 p = fc - c;
+    float r = corner(p, b);
     float d = box(p, b, r);
     if (d > 0.5) {
         return half4(0.0);

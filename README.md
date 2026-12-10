@@ -52,7 +52,7 @@ dependencyResolutionManagement {
 
 // build.gradle.kts
 dependencies {
-    implementation("com.github.angelomarzocchi:compose-glass:2.1.0")
+    implementation("com.github.angelomarzocchi:compose-glass:2.2.0")
 }
 ```
 
@@ -141,7 +141,8 @@ A light that fills up is just `selectionOn` animated from 0 to 1 — the demo's 
 
 ### Your own shapes
 
-`GlassSurface` is a rounded rectangle or a capsule. For a surface that draws its own shape — one whose
+`GlassSurface` is a rounded rectangle or a capsule; `bottomCornerRadius` gives the bottom corners a
+radius of their own (and `drawBody(…, bottomRadius = …)` below). For a surface that draws its own shape — one whose
 ends move — use the painter directly:
 
 ```kotlin

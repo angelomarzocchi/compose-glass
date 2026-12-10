@@ -398,7 +398,8 @@ public class GlassPainter internal constructor(
 
     /**
      * The glass, over the whole of [shape] — its own pixels, which may reach past the surface's bounds
-     * by [overhang] at most — with corners of [radius].
+     * by [overhang] at most — with top corners of [radius] and bottom corners of [bottomRadius]: a sheet
+     * that floats inside a frame and over the screen's own rounded corners can follow each of them.
      */
     public fun DrawScope.drawBody(
         backdrop: GlassBackdrop,
@@ -407,15 +408,16 @@ public class GlassPainter internal constructor(
         radius: Float,
         dark: Boolean,
         overhang: Float = 0f,
+        bottomRadius: Float = radius,
     ) {
         val programs = fullPrograms
         if (Build.VERSION.SDK_INT >= 33 && programs is GlassPrograms) {
-            with(programs) { drawGlass(layer, page, backdrop, origin, material, lighting, shape, radius, dark, overhang) }
+            with(programs) { drawGlass(layer, page, backdrop, origin, material, lighting, shape, radius, bottomRadius, dark, overhang) }
         } else {
             // Full glass with no programs to draw it with (a preview, a driver that will not compile them)
             // is the next best thing.
             val drawn = if (quality == GlassQuality.Full) GlassQuality.Frosted else quality
-            with(plain) { draw(drawn, backdrop, origin, material, lighting, shape, radius, dark) }
+            with(plain) { draw(drawn, backdrop, origin, material, lighting, shape, radius, bottomRadius, dark) }
         }
     }
 
@@ -438,13 +440,15 @@ public class GlassPainter internal constructor(
 
     /**
      * The engraving's render effect, for the layer holding what is engraved: null below API 33, below
-     * [GlassQuality.Full], and while nothing bends, mirrors or lights the engraving.
+     * [GlassQuality.Full], and while nothing bends, mirrors or lights the engraving. The corners are
+     * [drawBody]'s: [radius] at the top, [bottomRadius] at the bottom.
      */
     public fun inkEffect(
         density: Density,
         material: GlassMaterial,
         shape: Rect,
         radius: Float,
+        bottomRadius: Float = radius,
     ): androidx.compose.ui.graphics.RenderEffect? {
         val programs = fullPrograms
         if (Build.VERSION.SDK_INT < 33 || programs !is GlassPrograms) return null
@@ -453,7 +457,7 @@ public class GlassPainter internal constructor(
         val lit = lighting.lampOn > 0f || (lighting.selectionOn > 0f && lighting.selection.width > 0f && lighting.selection.height > 0f)
         val bend = with(density) { material.refraction.toPx() } * material.inkDepth
         if (!lit && material.inkReflection <= 0f && kotlin.math.abs(bend) < 0.5f) return null
-        return programs.ink(density, material, lighting, shape, radius)
+        return programs.ink(density, material, lighting, shape, radius, bottomRadius)
     }
 
     /** Fills the lights for this frame: call before [drawBody] and [inkEffect], in both. */
@@ -518,6 +522,7 @@ private class GlassPrograms {
         lighting: GlassLighting,
         shape: Rect,
         radius: Float,
+        bottomRadius: Float,
         dark: Boolean,
         overhang: Float,
     ) {
@@ -558,7 +563,7 @@ private class GlassPrograms {
         body.begin()
         body.set("origin", room, room)
         body.set("shape", shape.left, shape.top, shape.right, shape.bottom)
-        body.set("radius", radius)
+        body.set("radius", radius, bottomRadius)
         body.set("bevel", material.bevel.toPx())
         body.set("refraction", bend)
         body.set("falloff", material.falloff)
@@ -588,11 +593,11 @@ private class GlassPrograms {
         translate(-room, -room) { drawLayer(layer) }
     }
 
-    fun ink(density: Density, material: GlassMaterial, lighting: GlassLighting, shape: Rect, radius: Float): androidx.compose.ui.graphics.RenderEffect =
+    fun ink(density: Density, material: GlassMaterial, lighting: GlassLighting, shape: Rect, radius: Float, bottomRadius: Float): androidx.compose.ui.graphics.RenderEffect =
         with(density) {
             ink.begin()
             ink.set("shape", shape.left, shape.top, shape.right, shape.bottom)
-            ink.set("radius", radius)
+            ink.set("radius", radius, bottomRadius)
             ink.set("bevel", material.bevel.toPx())
             ink.set("refraction", material.refraction.toPx() * material.inkDepth)
             ink.set("reflection", material.inkReflection)
@@ -713,7 +718,8 @@ public fun prepareGlass() {
 
 /**
  * A glass surface: the slab, with a rim of [cornerRadius] (a capsule when it is null), over
- * [backdrop], and [content] engraved in it.
+ * [backdrop], and [content] engraved in it. [bottomCornerRadius] gives the bottom corners a radius of
+ * their own (the top corners keep [cornerRadius]); it is not read for a capsule.
  *
  * @param lamp the light a finger carries over it: give the surface [glassLampFollowsFinger] with the
  *   same lamp for the finger to carry it.
@@ -736,12 +742,17 @@ public fun GlassSurface(
     lampInk: Color = Color.Unspecified,
     lighting: GlassLighting.(Size) -> Unit = {},
     body: () -> Boolean = { true },
+    bottomCornerRadius: Dp? = cornerRadius,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val painter = rememberGlassPainter()
     // What is engraved stays inside the glass, lit or not: the engraving's program cuts it to the shape,
     // and the layer's clip does when there is no program to run.
-    val outline = remember(cornerRadius) { if (cornerRadius == null) RoundedCornerShape(percent = 50) else RoundedCornerShape(cornerRadius) }
+    val bottom = if (cornerRadius == null) null else bottomCornerRadius ?: cornerRadius
+    val outline = remember(cornerRadius, bottom) {
+        if (cornerRadius == null || bottom == null) RoundedCornerShape(percent = 50)
+        else RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius, bottomEnd = bottom, bottomStart = bottom)
+    }
     val ink = when {
         lampInk.isSpecified() -> lampInk
         dark -> Color.White
@@ -762,12 +773,12 @@ public fun GlassSurface(
                 if (!body()) return@drawBehind
                 val radius = cornerRadius?.toPx() ?: (size.minDimension / 2f)
                 painter.light { all(size) }
-                with(painter) { drawBody(backdrop, material, Rect(Offset.Zero, size), radius, dark) }
+                with(painter) { drawBody(backdrop, material, Rect(Offset.Zero, size), radius, dark, bottomRadius = bottom?.toPx() ?: radius) }
             }
             .graphicsLayer {
                 val radius = cornerRadius?.toPx() ?: (size.minDimension / 2f)
                 painter.light { all(size) }
-                renderEffect = painter.inkEffect(this, material, Rect(Offset.Zero, size), radius)
+                renderEffect = painter.inkEffect(this, material, Rect(Offset.Zero, size), radius, bottom?.toPx() ?: radius)
                 shape = outline
                 clip = true
                 // Drawn plain, the marks take the lights' colours over themselves alone: off-screen, while lit.
