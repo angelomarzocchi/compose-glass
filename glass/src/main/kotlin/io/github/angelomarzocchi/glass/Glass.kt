@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -730,6 +731,12 @@ public fun prepareGlass() {
  *   selection, a key light that follows the device ([rememberTiltKeyLight]).
  * @param body whether the slab is drawn, read in draw: false leaves only what is engraved in it — for a
  *   surface whose glass another one takes over for a while, a bubble growing into a sheet.
+ * @param stretch how the glass gives under a finger ([GlassStretch]): it leans towards the finger, on
+ *   one axis or both, and springs back when it lifts. [LocalGlassStretch] by default — still, unless the
+ *   app provides one — and null keeps this surface still whatever the app says. The body reaches past the
+ *   surface's bounds while stretched, by [GlassStretch.most] at most: leave it that much room unclipped.
+ *   The [lighting] block keeps working in the surface's own pixels, as laid out: a selection rides along
+ *   with what it holds.
  */
 @Composable
 public fun GlassSurface(
@@ -743,9 +750,13 @@ public fun GlassSurface(
     lighting: GlassLighting.(Size) -> Unit = {},
     body: () -> Boolean = { true },
     bottomCornerRadius: Dp? = cornerRadius,
+    stretch: GlassStretch? = LocalGlassStretch.current,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val painter = rememberGlassPainter()
+    val stretchState = rememberGlassStretchState()
+    // Turned off mid-stretch, it is back in its shape at once, and not still leaning when turned on again.
+    if (stretch == null) LaunchedEffect(stretchState) { stretchState.reset() }
     // What is engraved stays inside the glass, lit or not: the engraving's program cuts it to the shape,
     // and the layer's clip does when there is no program to run.
     val bottom = if (cornerRadius == null) null else bottomCornerRadius ?: cornerRadius
@@ -766,31 +777,93 @@ public fun GlassSurface(
         this.lampInk = ink
         lighting(size)
     }
+
+    // Stretched, the body is longer on the pulled sides and what it holds rides along with its middle
+    // ([carried]); unstretched, both are the surface's own bounds, exactly as before.
+    fun bodyOf(size: Size): Rect {
+        val bounds = Rect(Offset.Zero, size)
+        return if (stretch == null) bounds else stretchState.body(bounds, stretch)
+    }
+    fun carried(): Offset = if (stretch == null) Offset.Zero else stretchState.contentOffset(stretch)
+    fun Density.topRadius(body: Rect): Float = cornerRadius?.toPx() ?: (body.minDimension / 2f)
+    fun Density.bottomRadius(top: Float): Float = bottom?.toPx() ?: top
+
     Box(
         modifier
             .glassPosition(painter)
+            .then(if (stretch != null) Modifier.glassStretchFollowsFinger(stretchState, stretch) else Modifier)
             .drawBehind {
                 if (!body()) return@drawBehind
-                val radius = cornerRadius?.toPx() ?: (size.minDimension / 2f)
-                painter.light { all(size) }
-                with(painter) { drawBody(backdrop, material, Rect(Offset.Zero, size), radius, dark, bottomRadius = bottom?.toPx() ?: radius) }
+                val shape = bodyOf(size)
+                val radius = topRadius(shape)
+                val carried = carried()
+                // The lights are the surface's, as laid out: the lamp is where the finger is, and a selection
+                // rides along with what it lights.
+                painter.light {
+                    all(size)
+                    selection = selection.translate(carried)
+                }
+                val overhang = if (stretch == null) 0f else stretchState.reach()
+                with(painter) { drawBody(backdrop, material, shape, radius, dark, overhang, bottomRadius(radius)) }
             }
             .graphicsLayer {
-                val radius = cornerRadius?.toPx() ?: (size.minDimension / 2f)
-                painter.light { all(size) }
-                renderEffect = painter.inkEffect(this, material, Rect(Offset.Zero, size), radius, bottom?.toPx() ?: radius)
-                shape = outline
+                val shape = bodyOf(size)
+                val radius = topRadius(shape)
+                val carried = carried()
+                translationX = carried.x
+                translationY = carried.y
+                // In the layer's pixels, which ride along: the body and the finger are the other way.
+                val inLayer = shape.translate(-carried)
+                painter.light {
+                    all(size)
+                    this.lamp -= carried
+                }
+                renderEffect = painter.inkEffect(this, material, inLayer, radius, bottomRadius(radius))
+                this.shape = if (stretch != null && stretchState.isStretched) StretchedOutline(inLayer, radius, bottomRadius(radius)) else outline
                 clip = true
                 // Drawn plain, the marks take the lights' colours over themselves alone: off-screen, while lit.
                 compositingStrategy = if (painter.engravingIsolated()) CompositingStrategy.Offscreen else CompositingStrategy.Auto
             }
             .drawWithContent {
-                painter.light { all(size) }
+                val carried = carried()
+                painter.light {
+                    all(size)
+                    this.lamp -= carried
+                }
                 with(painter) { drawEngraving(material) }
             },
         content = content,
     )
 }
+
+/** 2.1.0's [GlassSurface], kept for code compiled against it: square bottom corners aside, it is the same. */
+@Deprecated("Kept for binary compatibility with 2.1.0.", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun GlassSurface(
+    backdrop: GlassBackdrop,
+    material: GlassMaterial,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp? = null,
+    lamp: GlassLamp? = null,
+    dark: Boolean = isSystemInDarkTheme(),
+    lampInk: Color = Color.Unspecified,
+    lighting: GlassLighting.(Size) -> Unit = {},
+    body: () -> Boolean = { true },
+    content: @Composable BoxScope.() -> Unit,
+): Unit = GlassSurface(
+    backdrop = backdrop,
+    material = material,
+    modifier = modifier,
+    cornerRadius = cornerRadius,
+    lamp = lamp,
+    dark = dark,
+    lampInk = lampInk,
+    lighting = lighting,
+    body = body,
+    bottomCornerRadius = cornerRadius,
+    stretch = LocalGlassStretch.current,
+    content = content,
+)
 
 private fun Color.isSpecified(): Boolean = this != Color.Unspecified
 

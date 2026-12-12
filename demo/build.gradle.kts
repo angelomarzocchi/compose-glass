@@ -35,3 +35,11 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
+
+// compose-lumen depends on compose-glass (from 1.4.0): the demo gives it this glass, as it is here, not a
+// second copy from JitPack.
+configurations.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("com.github.angelomarzocchi:compose-glass")).using(project(":glass"))
+    }
+}

@@ -78,7 +78,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import io.github.angelomarzocchi.glass.GlassBackdrop
 import io.github.angelomarzocchi.glass.GlassMaterial
+import io.github.angelomarzocchi.glass.GlassStretch
+import io.github.angelomarzocchi.glass.GlassStretchAxes
 import io.github.angelomarzocchi.glass.GlassSurface
+import io.github.angelomarzocchi.glass.LocalGlassStretch
 import io.github.angelomarzocchi.glass.glassBackdrop
 import io.github.angelomarzocchi.glass.glassLampFollowsFinger
 import io.github.angelomarzocchi.glass.glassShaderError
@@ -157,6 +160,9 @@ private class LabState(dark: Boolean) {
     var shadow by mutableFloatStateOf(0f)
     var selectionSpill by mutableFloatStateOf(0f)
 
+    /** Which ways every glass gives under a finger, for the whole lab; null keeps it still. */
+    var stretch by mutableStateOf<GlassStretchAxes?>(GlassStretchAxes.Both)
+
     // Off unless asked for: liquid glass is still glass with the phone still.
     var tilt by mutableStateOf(false)
     var panelOpen by mutableStateOf(false)
@@ -212,7 +218,11 @@ private fun GlassLab() {
     val systemDark = isSystemInDarkTheme()
     val state = remember { LabState(systemDark) }
     MaterialTheme(colorScheme = if (state.dark) darkColorScheme() else lightColorScheme()) {
-      CompositionLocalProvider(LocalGlassQuality provides state.quality) {
+      // One stretch for every glass in the app; a surface can still ask for its own (the FAB, the panel).
+      CompositionLocalProvider(
+          LocalGlassQuality provides state.quality,
+          LocalGlassStretch provides state.stretch?.let { GlassStretch.Default.copy(axes = it) },
+      ) {
         val backdrop = rememberGlassBackdrop()
         val roomLight = rememberTiltKeyLight(enabled = state.tilt)
         val material = state.material()
@@ -455,6 +465,8 @@ private fun HoldFab(
         lamp = lamp,
         dark = dark,
         lampInk = colors.primary,
+        // Small and meant to be played with: jelly, whichever ways the rest of the lab stretches.
+        stretch = LocalGlassStretch.current?.let { GlassStretch.Elastic.copy(axes = it.axes) },
         lighting = { size ->
             keyLight = roomLight()
             val inset = size.minDimension * 0.14f
@@ -499,6 +511,8 @@ private fun Panel(state: LabState, backdrop: GlassBackdrop, roomLight: () -> Off
         cornerRadius = 28.dp,
         lamp = lamp,
         dark = state.dark,
+        // A panel that scrolls, full of sliders, keeps still whatever the rest of the lab does.
+        stretch = null,
         lampInk = colors.primary,
         lighting = { keyLight = roomLight() },
     ) {
@@ -545,6 +559,25 @@ private fun Panel(state: LabState, backdrop: GlassBackdrop, roomLight: () -> Off
                 state.reset()
             }
             LabSwitch("The room's light follows the phone", state.tilt) { state.tilt = it }
+            Text("Stretch under the finger", style = MaterialTheme.typography.labelLarge, color = colors.onSurface, modifier = Modifier.padding(top = 6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
+                (listOf<GlassStretchAxes?>(null) + GlassStretchAxes.entries).forEach { axes ->
+                    FilterChip(
+                        selected = state.stretch == axes,
+                        onClick = { state.stretch = axes },
+                        label = {
+                            Text(
+                                when (axes) {
+                                    null -> "Off"
+                                    GlassStretchAxes.Horizontal -> "↔"
+                                    GlassStretchAxes.Vertical -> "↕"
+                                    GlassStretchAxes.Both -> "↔ ↕"
+                                },
+                            )
+                        },
+                    )
+                }
+            }
             LabSlider("Rim width", state.bevel, 4f..36f, "${state.bevel.toInt()} dp") { state.bevel = it }
             LabSlider("Refraction at the rim", state.refraction, -24f..40f, "${state.refraction.toInt()} dp") { state.refraction = it }
             LabSlider("Dispersion", state.dispersion, 0f..0.3f, percent(state.dispersion)) { state.dispersion = it }
@@ -614,7 +647,8 @@ private fun LabPage(shaderError: String?) {
         }
         Text(
             "Scroll: the page passes under the glass and bends at the rim. Put a finger on the bar and slide it: " +
-                "the light stays inside the glass and runs out to the rim. Hold the +.",
+                "the light stays inside the glass and runs out to the rim. Hold the +. Hold any glass and pull: it " +
+                "gives, both ways at once, and springs back when you let go.",
             style = MaterialTheme.typography.bodyLarge,
             color = colors.onSurfaceVariant,
         )

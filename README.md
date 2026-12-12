@@ -139,6 +139,44 @@ GlassSurface(
 
 A light that fills up is just `selectionOn` animated from 0 to 1 — the demo's "hold to fill" button.
 
+### Stretch under the finger
+
+Glass can give under a finger, as compose-lumen's `LightMenu` does: held, it leans towards where the
+finger is — on one axis, or on both at once — and stays so while the finger stays; dragged past an edge
+it goes on stretching after it, less and less; let go, it springs back with a wobble. Stretched one way
+it gets a little thinner the other. What it holds rides along with it, and its clicks still get through.
+A scroll or a slider inside takes the drag from it: the glass lets go.
+
+For the whole app, once — every `GlassSurface` below reads it:
+
+```kotlin
+CompositionLocalProvider(LocalGlassStretch provides GlassStretch.Default) { App() }
+```
+
+One surface its own way, or still (`null`) whatever the app says:
+
+```kotlin
+GlassSurface(backdrop, material, stretch = GlassStretch.Elastic) { /* a FAB */ }
+GlassSurface(backdrop, material, stretch = GlassStretch.Default.copy(axes = GlassStretchAxes.Horizontal)) { /* a bar */ }
+GlassSurface(backdrop, material, stretch = null) { /* a panel that scrolls */ }
+```
+
+| | |
+|---|---|
+| `GlassStretch.Default` | The LightMenu's own: 6 dp at the edge, 16 dp at most, a soft wobble back. |
+| `GlassStretch.Subtle` | Barely there, for a large panel or sheet. |
+| `GlassStretch.Elastic` | Jelly, for something small meant to be played with. |
+
+`GlassStretch` is a data class — `copy()` it: `axes` (`Horizontal`, `Vertical`, `Both`), `inside` (the
+lean with the finger at the edge), `most`, `give` (how much of the finger's way past the edge it follows
+at first), `narrowing`, `contentFollows` (0 leaves the content where it is laid out), `letGo`, the
+`follow` and `release` springs, and `yieldsToContent`. Nothing stretches unless asked: the default of
+`LocalGlassStretch` is null.
+
+The stretched body reaches up to `most` past the surface's bounds: leave it that much room, unclipped.
+For your own shapes, `rememberGlassStretchState()` and `Modifier.glassStretchFollowsFinger(state,
+stretch)` give the same motion; draw `state.body(bounds, stretch)` with `overhang = state.reach()`.
+
 ### Your own shapes
 
 `GlassSurface` is a rounded rectangle or a capsule; `bottomCornerRadius` gives the bottom corners a

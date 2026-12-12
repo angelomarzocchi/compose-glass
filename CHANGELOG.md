@@ -2,6 +2,26 @@
 
 ## 2.2.0
 
+Nothing breaks: both additions are off unless asked for, and code compiled against 2.1.0 keeps
+linking (the old `GlassSurface` signature is still there, hidden).
+
+### Stretch under the finger
+
+- Glass can stretch under the finger, as compose-lumen's `LightMenu` does, on one axis or on both at
+  once: it leans towards the finger, follows it past an edge less and less, and springs back with a
+  wobble when it lifts. What it holds rides along, and keeps its clicks; a scroll or a slider inside
+  takes the drag from it.
+- For the whole app, `LocalGlassStretch`; for one surface, `GlassSurface(stretch = …)`, `null` keeping
+  it still. `GlassStretch` presets: `Default`, `Subtle`, `Elastic`; `GlassStretchAxes`: `Horizontal`,
+  `Vertical`, `Both`. Off unless asked: nothing changes for an app that does not provide one.
+- For your own shapes with `GlassPainter`: `rememberGlassStretchState()`,
+  `Modifier.glassStretchFollowsFinger(state, stretch)`, `state.body(bounds, stretch)` and `state.reach()`.
+- For something that follows the finger its own way: `GlassStretchState()` (public constructor),
+  `GlassStretch.lean(at, size, density)`, `state.pullTo(target, spec, scope)` and `state.letGo(spec,
+  scope)`. compose-lumen 1.4.0's `LightMenu` stretches with these.
+
+### Bottom corners
+
 - The bottom corners can have a radius of their own: `GlassSurface(bottomCornerRadius = …)`, and
   `bottomRadius` on `GlassPainter.drawBody` and `inkEffect` (the top corners keep `cornerRadius` /
   `radius`). A sheet that floats inside a frame at the top and over the screen's rounded corners at the

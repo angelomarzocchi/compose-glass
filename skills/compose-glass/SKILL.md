@@ -115,11 +115,18 @@ GlassSurface(
     lampInk = accent,        // what marks turn under the finger on pale glass (white on dark glass)
     lighting = { size -> },  // a selection, say
     body = { true },         // false hides the glass and keeps what is engraved
+    stretch = GlassStretch.Default, // optional: gives under the finger (default: LocalGlassStretch, null = still)
 ) { content() }
 ```
 
 - `glassLampFollowsFinger` does **not** consume touches: buttons inside still get their clicks.
 - The content is clipped to the glass's shape.
+- **Stretch** (`GlassStretch`, like compose-lumen's LightMenu, on one axis or both at once): for the
+  whole app `CompositionLocalProvider(LocalGlassStretch provides GlassStretch.Default) { App() }`; per
+  surface `stretch = GlassStretch.Elastic` / `.copy(axes = GlassStretchAxes.Horizontal)`, or `stretch =
+  null` to keep one still. Off unless asked. It takes no touch, lets go when a scroll or slider inside
+  takes the drag, and the body overhangs its bounds by up to `most` — do not clip the parent there.
+  Lumen's own components (LightMenu, the bars) have their own motion: do not add this to them.
 - The lamp lights marks up (a dark label takes its colour, a white letter stays white); the selection
   repaints them in `selectionInk`.
 
