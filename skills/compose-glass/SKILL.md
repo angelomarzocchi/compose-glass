@@ -126,7 +126,9 @@ GlassSurface(
   surface `stretch = GlassStretch.Elastic` / `.copy(axes = GlassStretchAxes.Horizontal)`, or `stretch =
   null` to keep one still. Off unless asked. It takes no touch, lets go when a scroll or slider inside
   takes the drag, and the body overhangs its bounds by up to `most` — do not clip the parent there.
-  Lumen's own components (LightMenu, the bars) have their own motion: do not add this to them.
+  compose-lumen's `LightMenu` (1.4.0+) stretches with this same `GlassStretch`: give it there,
+  `LightMenu(stretch = …)` — never `glassStretchFollowsFinger` on a lumen component or in the
+  `GlassIsland` adapter (the bars have their own jelly, the menu would stretch twice).
 - The lamp lights marks up (a dark label takes its colour, a white letter stays white); the selection
   repaints them in `selectionInk`.
 
@@ -171,6 +173,9 @@ Box(
 ```
 
 ## With compose-lumen (FloatingNavBar, LightTabs, LightActions, LightMenu)
+
+compose-lumen 1.4.0+ depends on this library itself (for `LightMenu`'s stretch, `GlassStretch`): with
+both in an app, Gradle keeps the newer compose-glass; nothing else to do.
 
 Each takes `material: IslandMaterial`. This adapter puts it in glass; copy it as it is (compose-lumen
 1.3.0 or later — on 1.2 leave out the last two overrides):

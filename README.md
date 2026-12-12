@@ -174,6 +174,9 @@ at first), `narrowing`, `contentFollows` (0 leaves the content where it is laid 
 `LocalGlassStretch` is null.
 
 The stretched body reaches up to `most` past the surface's bounds: leave it that much room, unclipped.
+compose-lumen's `LightMenu` (1.4.0 and later) stretches with this same stretch, and takes a
+`GlassStretch` too: `LightMenu(entries, stretch = GlassStretch.Elastic.copy(axes = GlassStretchAxes.Vertical))`.
+
 For your own shapes, `rememberGlassStretchState()` and `Modifier.glassStretchFollowsFinger(state,
 stretch)` give the same motion; draw `state.body(bounds, stretch)` with `overhang = state.reach()`.
 
