@@ -52,7 +52,7 @@ dependencyResolutionManagement {
 
 // build.gradle.kts
 dependencies {
-    implementation("com.github.angelomarzocchi:compose-glass:2.2.0")
+    implementation("com.github.angelomarzocchi:compose-glass:2.2.1")
 }
 ```
 

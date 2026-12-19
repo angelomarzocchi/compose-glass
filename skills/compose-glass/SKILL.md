@@ -9,7 +9,7 @@ Package `io.github.angelomarzocchi.glass`, from JitPack:
 
 ```kotlin
 // settings.gradle.kts: repositories { google(); mavenCentral(); maven("https://jitpack.io") }
-implementation("com.github.angelomarzocchi:compose-glass:2.2.0")
+implementation("com.github.angelomarzocchi:compose-glass:2.2.1")
 ```
 
 minSdk 24, no Material dependency. Full glass on Android 13+ (AGSL); below that, or on a modest phone,
