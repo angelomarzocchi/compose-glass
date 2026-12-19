@@ -34,12 +34,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -81,7 +80,7 @@ public fun rememberStillGlassBackdrop(source: GlassBackdrop, every: Duration = 2
                 }
                 if (Build.VERSION.SDK_INT < 29) return@LaunchedEffect
                 val reduced = IntSize((size.width * scale).roundToInt().coerceAtLeast(1), (size.height * scale).roundToInt().coerceAtLeast(1))
-                val camera = (stills as? Stills)?.takeIf { it.size == reduced } ?: run {
+                val camera = (stills as? Stills)?.takeIf { it.size == reduced && !it.spent } ?: run {
                     (stills as? Stills)?.close()
                     Stills(reduced).also { stills = it }
                 }
@@ -104,10 +103,11 @@ public fun rememberStillGlassBackdrop(source: GlassBackdrop, every: Duration = 2
 /**
  * Takes stills of a drawing, [size] pixels: a renderer and the surface it draws into, made once. A still
  * is asked for and not waited on — the render thread goes on with the window's frames — and comes back
- * as a bitmap on the GPU's own memory, which stays good until two stills later.
+ * as a bitmap on the GPU's own memory, which stays good until two stills later. A still not in within
+ * [wait] is given up on: the glass keeps the one before.
  */
 @RequiresApi(29)
-private class Stills(val size: IntSize) : AutoCloseable {
+internal class Stills(val size: IntSize, var wait: Duration = StillWait) : AutoCloseable {
     private val reader =
         ImageReader.newInstance(size.width, size.height, PixelFormat.RGBA_8888, MaxImages, HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT)
     private val node = RenderNode("glass still").apply { setPosition(0, 0, size.width, size.height) }
@@ -121,22 +121,47 @@ private class Stills(val size: IntSize) : AutoCloseable {
     private var current: Image? = null
     private var previous: Image? = null
 
+    /**
+     * True once the reader hands out no more images: these stills are done with, and new ones are made.
+     * It should not happen, as every image taken is closed or kept; if it ever does, the glass goes on
+     * rather than the app closing.
+     */
+    var spent: Boolean = false
+        private set
+
     /** A still of [block], or null when one could not be had this time. */
     suspend fun take(density: Density, direction: LayoutDirection, block: DrawScope.() -> Unit): ImageBitmap? {
         // A still that came after its wait was over: out of the queue, or the renderer would run out of buffers
         // and wait for one on the render thread.
-        while (true) (reader.acquireNextImage() ?: break).close()
+        while (true) (acquire() ?: break).close()
+        if (spent) return null
         val canvas = node.beginRecording(size.width, size.height)
         try {
             CanvasDrawScope().draw(density, direction, androidx.compose.ui.graphics.Canvas(canvas), Size(size.width.toFloat(), size.height.toFloat()), block)
         } finally {
             node.endRecording()
         }
-        renderer.createRenderRequest().setWaitForPresent(false).syncAndDraw()
-        val image = withTimeoutOrNull(StillTimeoutMs) { nextImage() } ?: return null
-        val buffer = image.hardwareBuffer
-        val bitmap = buffer?.let { Bitmap.wrapHardwareBuffer(it, ColorSpace.get(ColorSpace.Named.SRGB)) }
-        buffer?.close()
+        // Only word that the still is in crosses the wait, never the still itself. A wait can end at any
+        // moment, even as the still comes in (its deadline, or the effect cancelled), and an image handed
+        // across it was then lost and never closed: three out, and the reader threw. The image is taken
+        // here, after the wait, with nothing between taking it and keeping it; one that comes later still
+        // waits in the queue, and the next still lets it go. The word is asked for before the still is
+        // drawn: one that comes in before anyone listens is not missed.
+        val queued = CompletableDeferred<Unit>()
+        reader.setOnImageAvailableListener({ queued.complete(Unit) }, main)
+        try {
+            renderer.createRenderRequest().setWaitForPresent(false).syncAndDraw()
+            withTimeoutOrNull(wait) { queued.await() }
+        } finally {
+            reader.setOnImageAvailableListener(null, null)
+        }
+        val image = acquire() ?: return null
+        val bitmap = try {
+            image.hardwareBuffer?.use { Bitmap.wrapHardwareBuffer(it, ColorSpace.get(ColorSpace.Named.SRGB)) }
+        } catch (e: RuntimeException) {
+            image.close()
+            throw e
+        }
         if (bitmap == null) {
             image.close()
             return null
@@ -147,14 +172,15 @@ private class Stills(val size: IntSize) : AutoCloseable {
         return bitmap.asImageBitmap()
     }
 
-    private suspend fun nextImage(): Image = suspendCancellableCoroutine { done ->
-        reader.setOnImageAvailableListener({ r ->
-            r.setOnImageAvailableListener(null, null)
-            val image = r.acquireNextImage()
-            if (image != null && done.isActive) done.resume(image) else image?.close()
-        }, main)
-        done.invokeOnCancellation { reader.setOnImageAvailableListener(null, null) }
-    }
+    /** The next image in the queue; null when there is none, or when the reader hands out no more. */
+    private fun acquire(): Image? =
+        try {
+            reader.acquireNextImage()
+        } catch (e: IllegalStateException) {
+            // All the images it may hand out are out: no more stills from this reader.
+            spent = true
+            null
+        }
 
     override fun close() {
         renderer.destroy()
@@ -165,6 +191,6 @@ private class Stills(val size: IntSize) : AutoCloseable {
 
     private companion object {
         const val MaxImages = 3
-        const val StillTimeoutMs = 500L
+        val StillWait = 500.milliseconds
     }
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.2.1
+
+- `rememberStillGlassBackdrop` no longer closes the app on a slow or busy device. A still that came in
+  just as its wait (500 ms) ran out was lost and never closed; the reader hands out three images and two
+  are held for the glass, so one lost still was enough for the next to throw `IllegalStateException:
+  maxImages (3) has already been acquired` on the main thread. Only word that a still is in now crosses
+  the wait, and the still is taken from the reader after it, so a wait that ends early loses nothing.
+  Should the reader ever hand out no more, the glass makes new stills instead of closing the app.
+- The first still after the page changes size comes as soon as it is drawn: word of a still that came in
+  before anyone listened was missed, and that still was given up on.
+
 ## 2.2.0
 
 Nothing breaks: both additions are off unless asked for, and code compiled against 2.1.0 keeps
