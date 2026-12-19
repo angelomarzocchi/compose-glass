@@ -52,7 +52,7 @@ dependencyResolutionManagement {
 
 // build.gradle.kts
 dependencies {
-    implementation("com.github.angelomarzocchi:compose-glass:2.3.0")
+    implementation("com.github.angelomarzocchi:compose-glass:2.4.0")
 }
 ```
 
@@ -138,6 +138,12 @@ GlassSurface(
 ```
 
 A light that fills up is just `selectionOn` animated from 0 to 1 — the demo's "hold to fill" button.
+
+A light beside the selection can bite into it instead of lying over it (2.4.0): `selectionCut` (a capsule, the
+tab a finger is on) is taken out of the selection's light with `selectionCutGap` px of glass all round,
+as much as `selectionCutOn`, and the selection that leans towards it is left a crescent. Below 1 the cut
+shrinks into its own capsule, gone before 0; `secondSelectionCut` is a second one, for a finger passing
+from one side of the selection to the other.
 
 ### Stretch under the finger
 

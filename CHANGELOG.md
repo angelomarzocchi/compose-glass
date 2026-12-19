@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.4.0
+
+Nothing breaks: the addition is off unless asked for.
+
+- `GlassLighting.selectionCut`, `selectionCutOn`, `secondSelectionCut`, `secondSelectionCutOn` and
+  `selectionCutGap`: a light beside the selection bites into it instead of lying over it. The capsule
+  of a cut, its gap wider all round, is taken out of the selection's light, the engraving's too, and on
+  the plain glass as well; the selection leaning towards the tab under a finger is left a crescent round
+  it. Below 1 a cut shrinks into its own capsule from the edge, and is gone before it reaches 0. Two, so
+  that a finger passing from one side of the selection to the other can let one go as the next comes.
+  A `GlassSurface` that stretches carries the cuts along with its selection.
+
 ## 2.3.0
 
 Nothing breaks: the addition is off unless asked for, and code compiled against 2.2 keeps linking (the

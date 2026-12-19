@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -57,6 +58,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.min
 
 /*
  * Glass, and the light inside it: a material for surfaces that float over the page — a bar, a FAB, an
@@ -341,6 +343,22 @@ public class GlassLighting internal constructor() {
     /** What engraved marks turn inside the selection's light. */
     public var selectionInk: Color = Color.White
 
+    /**
+     * A bite out of the selection: the capsule [selectionCut], [selectionCutGap] wider all round, taken out
+     * of the selection's light — the tab a finger is on, beside the selected one, that the selection
+     * leans into: rather than the two lights lying one over the other, the selection gives way round it,
+     * a crescent. [selectionCutOn] is how much, 0 to 1: below 1 the capsule shrinks in from its edge, and
+     * it is gone before it reaches 0. [secondSelectionCut] is a second one, as a finger passes from one
+     * side of the selection to the other.
+     */
+    public var selectionCut: Rect = Rect.Zero
+    public var selectionCutOn: Float = 0f
+    public var secondSelectionCut: Rect = Rect.Zero
+    public var secondSelectionCutOn: Float = 0f
+
+    /** How far round the [selectionCut]s the selection keeps away, in pixels. */
+    public var selectionCutGap: Float = 0f
+
     /** Where the room's light comes from, on screen: x right, y down. Up and a little left by default. */
     public var keyLight: Offset = DefaultKeyLight
 
@@ -353,7 +371,19 @@ public class GlassLighting internal constructor() {
         selectionOn = 0f
         selectionColor = Color.White
         selectionInk = Color.White
+        selectionCut = Rect.Zero
+        selectionCutOn = 0f
+        secondSelectionCut = Rect.Zero
+        secondSelectionCutOn = 0f
+        selectionCutGap = 0f
         keyLight = DefaultKeyLight
+    }
+
+    /** The selection's light moved by [by], and what bites into it with it. */
+    internal fun moveSelection(by: Offset) {
+        selection = selection.translate(by)
+        selectionCut = selectionCut.translate(by)
+        secondSelectionCut = secondSelectionCut.translate(by)
     }
 }
 
@@ -616,6 +646,11 @@ private class GlassPrograms {
         val s = lighting.selection
         set("sel", s.left, s.top, s.right, s.bottom)
         set("selOn", if (s.width > 0f && s.height > 0f) lighting.selectionOn else 0f)
+        val a = lighting.selectionCut
+        val b = lighting.secondSelectionCut
+        set("cutA", a.left, a.top, a.right, a.bottom)
+        set("cutB", b.left, b.top, b.right, b.bottom)
+        set("cutOn", cutShare(a, lighting.selectionCutOn), cutShare(b, lighting.secondSelectionCutOn), max(lighting.selectionCutGap, 0f))
     }
 }
 
@@ -680,9 +715,30 @@ private class Program(private val shader: RuntimeShader) {
     }
 
     private companion object {
-        const val MaxValues = 64
+        const val MaxValues = 80
     }
 }
+
+/** How much of [cut] bites the selection, 0 to 1: none for a cut with no area. */
+internal fun cutShare(cut: Rect, on: Float): Float =
+    if (cut.width > 0f && cut.height > 0f) on.coerceIn(0f, 1f) else 0f
+
+/**
+ * The capsule [cut] takes out of the selection at [share] of it: shrunk in from its edge as the share
+ * drops, so that it is gone before it reaches 0, then grown by [gap] all round. Null when it takes nothing.
+ * The plain glass's way of the programs' `bite`.
+ */
+internal fun bitingCut(cut: Rect, share: Float, gap: Float): RoundRect? {
+    if (share <= 0f) return null
+    val radius = min(cut.width, cut.height) / 2f
+    val shrink = (1f - share) * (radius + gap + CutFade) - gap
+    val bite = cut.deflate(shrink)
+    if (bite.width <= 0f || bite.height <= 0f) return null
+    return RoundRect(bite, CornerRadius(min(bite.width, bite.height) / 2f))
+}
+
+/** How far past nothing a fading cut has shrunk once its share is 0: its last pixels gone with the edge's softness. */
+private const val CutFade = 4f
 
 /** How high over the glass the room's light is, against its 1 of reach across the screen. */
 private const val KeyLightHeight = 0.9f
@@ -807,7 +863,7 @@ public fun GlassSurface(
                 // rides along with what it lights.
                 painter.light {
                     all(size)
-                    selection = selection.translate(carried)
+                    moveSelection(carried)
                 }
                 val overhang = if (stretch == null) 0f else stretchState.reach()
                 with(painter) { drawBody(backdrop, material, shape, radius, dark, overhang, bottomRadius(radius)) }

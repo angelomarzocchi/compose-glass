@@ -35,6 +35,28 @@ float2 boxNormal(float2 p, float2 b, float r) {
 """
 
 /**
+ * What the two cuts take out of the selection's distance field ([GlassLighting.selectionCut]): each a
+ * capsule, `cutOn.z` wider all round, shrunk in from its edge by its share (`cutOn.x` for `cutA`, `y`
+ * for `cutB`) so that it is gone before the share reaches 0. Kept in step with `bitingCut`.
+ */
+private const val Bite = """
+float bite(float ds, float2 q, float4 cut, float on) {
+    if (on <= 0.0) {
+        return ds;
+    }
+    float2 cc = (cut.xy + cut.zw) * 0.5;
+    float2 cb = max((cut.zw - cut.xy) * 0.5, float2(0.5));
+    float cr = min(cb.x, cb.y);
+    float dc = box(q - cc, cb, cr) + (1.0 - on) * (cr + cutOn.z + 4.0);
+    return max(ds, cutOn.z - dc);
+}
+
+float bitten(float ds, float2 q) {
+    return bite(bite(ds, q, cutA, cutOn.x), q, cutB, cutOn.y);
+}
+"""
+
+/**
  * The glass itself, run on what is behind it ([content], drawn into the layer with [origin] of room
  * round the shape): bent by the rim so the edge magnifies — [falloff] is how far out towards the very
  * edge the bend is kept — split a little into its colours there, tinted the more glass there is to
@@ -74,11 +96,15 @@ uniform float4 sel;
 uniform float selOn;
 uniform float spill;
 uniform float3 selColor;
+uniform float4 cutA;
+uniform float4 cutB;
+uniform float3 cutOn;
 uniform float dark;
 uniform float saturation;
 uniform float rimGlow;
 uniform float3 shadow;
 $Box
+$Bite
 half4 main(float2 fc) {
     float2 q = fc - origin;
     float2 c = (shape.xy + shape.zw) * 0.5;
@@ -171,7 +197,8 @@ half4 main(float2 fc) {
 
     float2 sc = (sel.xy + sel.zw) * 0.5;
     float2 sb = max((sel.zw - sel.xy) * 0.5, float2(0.5));
-    float ds = box(q - sc, sb, min(sb.x, sb.y));
+    // Less what a light beside it bites out of it: a crescent round the tab under the finger.
+    float ds = bitten(box(q - sc, sb, min(sb.x, sb.y)), q);
     float core = 1.0 - smoothstep(-2.0, 2.0, ds);
     // What gets out of the plate: a halo round it, and the rim near it catching it.
     float halo = spill * exp(-max(ds, 0.0) / (max(bevel, 1.0) * 0.8));
@@ -214,8 +241,12 @@ uniform float4 sel;
 uniform float selOn;
 uniform float spill;
 uniform float3 selInk;
+uniform float4 cutA;
+uniform float4 cutB;
+uniform float3 cutOn;
 uniform float glow;
 $Box
+$Bite
 half4 main(float2 fc) {
     float2 c = (shape.xy + shape.zw) * 0.5;
     float2 b = max((shape.zw - shape.xy) * 0.5, float2(1.0));
@@ -248,7 +279,7 @@ half4 main(float2 fc) {
     float lampLit = lamp.z * exp(-(dl * dl) / (reach * reach * 1.4));
     float2 sc = (sel.xy + sel.zw) * 0.5;
     float2 sb = max((sel.zw - sel.xy) * 0.5, float2(0.5));
-    float ds = box(fc - sc, sb, min(sb.x, sb.y));
+    float ds = bitten(box(fc - sc, sb, min(sb.x, sb.y)), fc);
     float selLit = selOn * (1.0 - smoothstep(-3.0, 3.0, ds));
 
     float3 base = ink.a > 0.001 ? ink.rgb / ink.a : float3(0.0);

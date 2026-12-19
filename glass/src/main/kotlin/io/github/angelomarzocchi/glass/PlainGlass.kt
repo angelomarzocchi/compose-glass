@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -47,6 +48,9 @@ import kotlin.math.sqrt
 internal class PlainGlass(private val layer: GraphicsLayer) {
     private val outline = Path()
     private val edge = Path()
+    private val plate = Path()
+    private val bites = Path()
+    private val bitten = Path()
     private var shadowPaint: Paint? = null
 
     private var effectFrost = -1f
@@ -171,14 +175,30 @@ internal class PlainGlass(private val layer: GraphicsLayer) {
     /** The selected plate's light, flat: on pale glass it shows as colour, on dark glass a little less of it. */
     private fun DrawScope.drawSelection(lighting: GlassLighting, dark: Boolean) {
         val on = lighting.selectionOn.coerceIn(0f, 1f)
+        if (on <= 0f) return
+        val plate = selectionPath(lighting) ?: return
+        drawPath(plate, color = lighting.selectionColor.copy(alpha = on * if (dark) 0.6f else 0.75f))
+    }
+
+    /**
+     * The selection's capsule, less what its cuts bite out of it ([GlassLighting.selectionCut]), as the
+     * programs draw it; null when there is no selection.
+     */
+    private fun selectionPath(lighting: GlassLighting): Path? {
         val s = lighting.selection
-        if (on <= 0f || s.width <= 0f || s.height <= 0f) return
-        drawRoundRect(
-            color = lighting.selectionColor.copy(alpha = on * if (dark) 0.6f else 0.75f),
-            topLeft = s.topLeft,
-            size = s.size,
-            cornerRadius = CornerRadius(s.height / 2f),
-        )
+        if (s.width <= 0f || s.height <= 0f) return null
+        plate.reset()
+        plate.addRoundRect(RoundRect(s, CornerRadius(s.height / 2f)))
+        val gap = max(lighting.selectionCutGap, 0f)
+        val first = bitingCut(lighting.selectionCut, cutShare(lighting.selectionCut, lighting.selectionCutOn), gap)
+        val second = bitingCut(lighting.secondSelectionCut, cutShare(lighting.secondSelectionCut, lighting.secondSelectionCutOn), gap)
+        if (first == null && second == null) return plate
+        bites.reset()
+        first?.let { bites.addRoundRect(it) }
+        second?.let { bites.addRoundRect(it) }
+        bitten.reset()
+        bitten.op(plate, bites, PathOperation.Difference)
+        return bitten
     }
 
     /** The finger's light, a glow round it. */
@@ -267,16 +287,11 @@ internal class PlainGlass(private val layer: GraphicsLayer) {
             )
             canvas.restore()
         }
-        val s = lighting.selection
         val selected = lighting.selectionOn.coerceIn(0f, 1f)
-        if (selected > 0f && s.width > 0f && s.height > 0f) {
-            drawRoundRect(
-                color = lighting.selectionInk.copy(alpha = selected),
-                topLeft = s.topLeft,
-                size = s.size,
-                cornerRadius = CornerRadius(s.height / 2f),
-                blendMode = BlendMode.SrcAtop,
-            )
+        if (selected > 0f) {
+            selectionPath(lighting)?.let { plate ->
+                drawPath(plate, color = lighting.selectionInk.copy(alpha = selected), blendMode = BlendMode.SrcAtop)
+            }
         }
     }
 

@@ -9,7 +9,7 @@ Package `io.github.angelomarzocchi.glass`, from JitPack:
 
 ```kotlin
 // settings.gradle.kts: repositories { google(); mavenCentral(); maven("https://jitpack.io") }
-implementation("com.github.angelomarzocchi:compose-glass:2.3.0")
+implementation("com.github.angelomarzocchi:compose-glass:2.4.0")
 ```
 
 minSdk 24, no Material dependency. Full glass on Android 13+ (AGSL); below that, or on a modest phone,
@@ -94,6 +94,10 @@ GlassSurface(
     },
 ) { Row(Modifier.fillMaxSize()) { tabs.forEach { Tab(it, Modifier.weight(1f)) } } }
 ```
+
+**A finger on the tab beside the selection** — set `selectionCut` to that tab's capsule, `selectionCutOn`
+to how lit it is and `selectionCutGap` to a few dp in px: the selection leaning towards it gives way round
+it, a crescent, instead of two lights lying one over the other. `secondSelectionCut` for the other side.
 
 **FAB that fills with light** — `selectionOn` animated 0 → 1 over an inset `selection`.
 
