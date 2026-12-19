@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.3.0
+
+Nothing breaks: the addition is off unless asked for, and code compiled against 2.2 keeps linking (the
+old `GlassSurface` signature is still there, hidden).
+
+- `GlassSurface(stretchState = …)`: the surface's stretch comes from a `GlassStretchState` you hold, so
+  you can move the glass yourself as well as the finger does — an entrance where each surface arrives
+  stretched along its way and wobbles back into shape, a nudge, a landing. Animate its `horizontal` and
+  `vertical`, or use `pullTo` and `letGo`; the finger keeps stretching it as `stretch` says. Left out,
+  the surface keeps one of its own, as before. It only shows while `stretch` is not null.
+
 ## 2.2.1
 
 - `rememberStillGlassBackdrop` no longer closes the app on a slow or busy device. A still that came in

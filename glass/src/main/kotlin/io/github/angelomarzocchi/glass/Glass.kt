@@ -737,6 +737,10 @@ public fun prepareGlass() {
  *   surface's bounds while stretched, by [GlassStretch.most] at most: leave it that much room unclipped.
  *   The [lighting] block keeps working in the surface's own pixels, as laid out: a selection rides along
  *   with what it holds.
+ * @param stretchState how far the glass is stretched, for moving it yourself as well as the finger does:
+ *   an entrance, a nudge, a landing. Animate its two axes, or use [GlassStretchState.pullTo] and
+ *   [GlassStretchState.letGo]; the finger keeps stretching it as [stretch] says. Null — the default —
+ *   gives the surface one of its own. It only shows while [stretch] is not null.
  */
 @Composable
 public fun GlassSurface(
@@ -751,10 +755,12 @@ public fun GlassSurface(
     body: () -> Boolean = { true },
     bottomCornerRadius: Dp? = cornerRadius,
     stretch: GlassStretch? = LocalGlassStretch.current,
+    stretchState: GlassStretchState? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val painter = rememberGlassPainter()
-    val stretchState = rememberGlassStretchState()
+    val ownStretch = rememberGlassStretchState()
+    val stretchState = stretchState ?: ownStretch
     // Turned off mid-stretch, it is back in its shape at once, and not still leaning when turned on again.
     if (stretch == null) LaunchedEffect(stretchState) { stretchState.reset() }
     // What is engraved stays inside the glass, lit or not: the engraving's program cuts it to the shape,
@@ -836,6 +842,38 @@ public fun GlassSurface(
     )
 }
 
+/** 2.2's [GlassSurface], kept for code compiled against it: it is the same, with a stretch state of its own. */
+@Deprecated("Kept for binary compatibility with 2.2.", level = DeprecationLevel.HIDDEN)
+@Composable
+public fun GlassSurface(
+    backdrop: GlassBackdrop,
+    material: GlassMaterial,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp? = null,
+    lamp: GlassLamp? = null,
+    dark: Boolean = isSystemInDarkTheme(),
+    lampInk: Color = Color.Unspecified,
+    lighting: GlassLighting.(Size) -> Unit = {},
+    body: () -> Boolean = { true },
+    bottomCornerRadius: Dp? = cornerRadius,
+    stretch: GlassStretch? = LocalGlassStretch.current,
+    content: @Composable BoxScope.() -> Unit,
+): Unit = GlassSurface(
+    backdrop = backdrop,
+    material = material,
+    modifier = modifier,
+    cornerRadius = cornerRadius,
+    lamp = lamp,
+    dark = dark,
+    lampInk = lampInk,
+    lighting = lighting,
+    body = body,
+    bottomCornerRadius = bottomCornerRadius,
+    stretch = stretch,
+    stretchState = null,
+    content = content,
+)
+
 /** 2.1.0's [GlassSurface], kept for code compiled against it: square bottom corners aside, it is the same. */
 @Deprecated("Kept for binary compatibility with 2.1.0.", level = DeprecationLevel.HIDDEN)
 @Composable
@@ -862,6 +900,7 @@ public fun GlassSurface(
     body = body,
     bottomCornerRadius = cornerRadius,
     stretch = LocalGlassStretch.current,
+    stretchState = null,
     content = content,
 )
 

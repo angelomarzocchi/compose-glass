@@ -9,7 +9,7 @@ Package `io.github.angelomarzocchi.glass`, from JitPack:
 
 ```kotlin
 // settings.gradle.kts: repositories { google(); mavenCentral(); maven("https://jitpack.io") }
-implementation("com.github.angelomarzocchi:compose-glass:2.2.1")
+implementation("com.github.angelomarzocchi:compose-glass:2.3.0")
 ```
 
 minSdk 24, no Material dependency. Full glass on Android 13+ (AGSL); below that, or on a modest phone,
@@ -116,6 +116,7 @@ GlassSurface(
     lighting = { size -> },  // a selection, say
     body = { true },         // false hides the glass and keeps what is engraved
     stretch = GlassStretch.Default, // optional: gives under the finger (default: LocalGlassStretch, null = still)
+    stretchState = null,     // optional (2.3.0): a GlassStretchState you hold, to stretch it yourself too
 ) { content() }
 ```
 
@@ -129,6 +130,10 @@ GlassSurface(
   compose-lumen's `LightMenu` (1.4.0+) stretches with this same `GlassStretch`: give it there,
   `LightMenu(stretch = …)` — never `glassStretchFollowsFinger` on a lumen component or in the
   `GlassIsland` adapter (the bars have their own jelly, the menu would stretch twice).
+- **Stretching it yourself** (2.3.0): hand in `stretchState = remember { GlassStretchState() }` and
+  animate its `horizontal` / `vertical` (signed px: below 0 the left side or the top is pulled out) —
+  an entrance that arrives stretched along its way and lets go with `GlassStretch.Default.release`, a
+  nudge. The finger still stretches the same state. Needs `stretch` not null to show.
 - The lamp lights marks up (a dark label takes its colour, a white letter stays white); the selection
   repaints them in `selectionInk`.
 

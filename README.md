@@ -52,7 +52,7 @@ dependencyResolutionManagement {
 
 // build.gradle.kts
 dependencies {
-    implementation("com.github.angelomarzocchi:compose-glass:2.2.1")
+    implementation("com.github.angelomarzocchi:compose-glass:2.3.0")
 }
 ```
 
@@ -179,6 +179,21 @@ compose-lumen's `LightMenu` (1.4.0 and later) stretches with this same stretch, 
 
 For your own shapes, `rememberGlassStretchState()` and `Modifier.glassStretchFollowsFinger(state,
 stretch)` give the same motion; draw `state.body(bounds, stretch)` with `overhang = state.reach()`.
+
+To stretch a surface yourself (2.3.0) — an entrance where it arrives stretched along its way and wobbles
+back into shape — hand it a state you hold and animate that:
+
+```kotlin
+val stretchState = remember { GlassStretchState() }
+LaunchedEffect(Unit) {
+    stretchState.vertical.snapTo(-12.dp.toPx())          // the top pulled up, as it falls into place
+    delay(140)
+    stretchState.vertical.animateTo(0f, GlassStretch.Default.release)
+}
+GlassSurface(backdrop, material, stretchState = stretchState) { /* … */ }
+```
+
+The finger keeps stretching the same state; it shows only while `stretch` is not null.
 
 ### Your own shapes
 
