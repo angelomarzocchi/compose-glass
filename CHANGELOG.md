@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.5.0
+
+Nothing breaks: the addition is off unless asked for, and code compiled against 2.4 keeps linking (the
+old `drawBody` signature is still there, hidden).
+
+- `GlassPainter.drawBody(reach = …)`: a glass that changes material as it goes — a bubble `lerp`ed
+  into a frosted sheet — gives the material it reaches farthest with, the most frosted of the way. Its
+  layers keep one size the whole way: the page under it is recorded once, not at every frame as its
+  frost grows, and only frosted again.
+
 ## 2.4.0
 
 Nothing breaks: the addition is off unless asked for.

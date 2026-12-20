@@ -431,6 +431,11 @@ public class GlassPainter internal constructor(
      * The glass, over the whole of [shape] — its own pixels, which may reach past the surface's bounds
      * by [overhang] at most — with top corners of [radius] and bottom corners of [bottomRadius]: a sheet
      * that floats inside a frame and over the screen's own rounded corners can follow each of them.
+     *
+     * A glass that changes material as it goes — a bubble that frosts into a sheet, `lerp`ed frame by
+     * frame — gives as [reach] the material it reaches farthest round its shape with: the most frosted
+     * of the way. Its layers then keep one size the whole way, and the page under it is not recorded
+     * again at every step, only frosted again. Left out, the glass's own material.
      */
     public fun DrawScope.drawBody(
         backdrop: GlassBackdrop,
@@ -440,10 +445,11 @@ public class GlassPainter internal constructor(
         dark: Boolean,
         overhang: Float = 0f,
         bottomRadius: Float = radius,
+        reach: GlassMaterial = material,
     ) {
         val programs = fullPrograms
         if (Build.VERSION.SDK_INT >= 33 && programs is GlassPrograms) {
-            with(programs) { drawGlass(layer, page, backdrop, origin, material, lighting, shape, radius, bottomRadius, dark, overhang) }
+            with(programs) { drawGlass(layer, page, backdrop, origin, material, reach, lighting, shape, radius, bottomRadius, dark, overhang) }
         } else {
             // Full glass with no programs to draw it with (a preview, a driver that will not compile them)
             // is the next best thing.
@@ -451,6 +457,18 @@ public class GlassPainter internal constructor(
             with(plain) { draw(drawn, backdrop, origin, material, lighting, shape, radius, bottomRadius, dark) }
         }
     }
+
+    /** 2.4's [drawBody], kept for code compiled against it: the same, with no [reach]. */
+    @Deprecated("Kept for binary compatibility with 2.4.", level = DeprecationLevel.HIDDEN)
+    public fun DrawScope.drawBody(
+        backdrop: GlassBackdrop,
+        material: GlassMaterial,
+        shape: Rect,
+        radius: Float,
+        dark: Boolean,
+        overhang: Float = 0f,
+        bottomRadius: Float = radius,
+    ): Unit = drawBody(backdrop, material, shape, radius, dark, overhang, bottomRadius, material)
 
     /**
      * Draws what is engraved (the content of the layer [inkEffect] is given to, from its
@@ -550,6 +568,7 @@ private class GlassPrograms {
         backdrop: GlassBackdrop,
         origin: Offset,
         material: GlassMaterial,
+        reach: GlassMaterial,
         lighting: GlassLighting,
         shape: Rect,
         radius: Float,
@@ -564,11 +583,8 @@ private class GlassPrograms {
         val shadow = material.shadow.coerceIn(0f, 1f)
         val shadowSpread = if (shadow > 0f) ShadowSpread.toPx() else 0f
         val shadowDrop = if (shadow > 0f) ShadowDrop.toPx() else 0f
-        // Room round the shape for what the rim bends in from outside it, for the blur to read, and for
-        // the glass's shadow. A blur of radius r reads about 1.7 r away (its sigma is 0.58 r + 0.5, and
-        // it reads three sigmas): 2 r is enough, and every pixel of room is blurred and run through the
-        // body's program.
-        val room = ceil(max(max(-bend, 0f) * (1f + material.dispersion) + frost * 2f, shadowSpread + shadowDrop) + overhang + 2f)
+        // Room round the shape: the most this glass, or the one it is on its way to, reaches past it.
+        val room = ceil(max(roomOf(material), if (reach === material) 0f else roomOf(reach)) + overhang + 2f)
         val size = IntSize(ceil(size.width + 2 * room).toInt(), ceil(size.height + 2 * room).toInt())
 
         // A page frosted enough is frosted at half its size, and drawn back at its own: a quarter of the
@@ -622,6 +638,18 @@ private class GlassPrograms {
             pageScale = reduce
         }
         translate(-room, -room) { drawLayer(layer) }
+    }
+
+    /**
+     * How far [material] reaches past its shape: for what the rim bends in from outside it, for the blur
+     * to read, and for the glass's shadow. A blur of radius r reads about 1.7 r away (its sigma is
+     * 0.58 r + 0.5, and it reads three sigmas): 2 r is enough, and every pixel of room is blurred and run
+     * through the body's program.
+     */
+    private fun Density.roomOf(material: GlassMaterial): Float {
+        val bend = material.refraction.toPx()
+        val shadowRoom = if (material.shadow.coerceIn(0f, 1f) > 0f) (ShadowSpread + ShadowDrop).toPx() else 0f
+        return max(max(-bend, 0f) * (1f + material.dispersion) + material.frost.toPx() * 2f, shadowRoom)
     }
 
     fun ink(density: Density, material: GlassMaterial, lighting: GlassLighting, shape: Rect, radius: Float, bottomRadius: Float): androidx.compose.ui.graphics.RenderEffect =

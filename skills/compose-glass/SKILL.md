@@ -55,7 +55,7 @@ shadow sits under it — no bevel, no side in shade.
 | a bar, a FAB, an island over a busy page — **the default** | `GlassMaterial.liquid(dark, finish = 0.3f)` |
 | frosted, satin, a bit more privacy | `liquid(dark, finish = 0.5f)` to `0.75f` |
 | matte, a panel, a sheet, a dialog with text | `GlassMaterial.matte(dark)` (finish 1) or `liquid(dark, 0.8f)` |
-| glass that changes (frosts as the page scrolls under it, a bubble into a sheet) | `lerp(a, b, fraction)`, with the fraction read in draw |
+| glass that changes (frosts as the page scrolls under it, a bubble into a sheet) | `lerp(a, b, fraction)`, with the fraction read in draw; with `GlassPainter.drawBody`, `reach =` the most frosted end, so the layers keep their size |
 | a bevelled slab, acrylic, a "3D button" — **only if asked** | `clear(dark)`, `lens(dark)`, `frosted(dark)` |
 
 Tuning, with `copy()` on a liquid material: `saturation` (colour through the glass, 1.5 at finish 0),
