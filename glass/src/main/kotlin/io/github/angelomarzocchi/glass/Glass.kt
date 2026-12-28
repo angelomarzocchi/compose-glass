@@ -88,6 +88,9 @@ public class GlassBackdrop internal constructor(internal val layer: GraphicsLaye
 
     /** Grows when a still is taken: the glass over it draws again, even where nothing else asks for a frame. */
     internal var version by mutableIntStateOf(0)
+
+    /** The still already frosted, where glass is drawn plain ([GlassQuality.Frosted]). Read after [version]. */
+    internal var frosted: FrostedStill? = null
 }
 
 /** A backdrop to record a page into, with [glassBackdrop], for glass laid over it. */

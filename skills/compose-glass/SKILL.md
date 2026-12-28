@@ -273,7 +273,9 @@ Glass costs about one page's worth of drawing on top of the page, for a handful 
   `lifecycleScope.launch(Dispatchers.Default) { prepareGlass() }`
 - Over a page that changes every frame (video, camera): glass over the moving image keeps the live
   backdrop; glass over a part that hardly changes takes `rememberStillGlassBackdrop(backdrop)` — a still
-  every 250 ms at half size, free in between.
+  every 250 ms at half size, free in between. At `Frosted` quality the still comes already frosted, once
+  for every surface over it: there, give it to large panels as well
+  (`if (rememberGlassQuality() == GlassQuality.Full) backdrop else still`).
 - Unlit liquid glass draws its content without an off-screen pass; a light on brings one in.
   `inkDepth`/`inkReflection` above 0 bring it in for good.
 - `frost` is a blur (at half size from 4 dp): fine on panels, but large frosted surfaces over a page

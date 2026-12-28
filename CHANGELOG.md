@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.5.1
+
+Nothing breaks, and nothing changes where glass is drawn in full.
+
+- `rememberStillGlassBackdrop` no longer holds up the main thread. Below Android 13, taking a still out
+  of its reader waits for the GPU to finish drawing it, and that wait was the main thread's: tens of
+  milliseconds at every still on a phone whose GPU was busy, and at worst the five seconds that make the
+  system offer to close the app. Stills are now taken and given back on a thread of their own.
+- Where glass is `GlassQuality.Frosted`, a still is taken already frosted, at a quarter of the page's
+  size, and every surface over it is a single shape filled with it — no layer and no blur of its own.
+  Eight surfaces used to blur a new still eight times in one frame. A surface over a still then has the
+  still's frost (12 dp), whatever its material asks for. Where glass is `Tinted`, which shows nothing of
+  the page, no stills are taken.
+- Plain glass with no light on is no longer clipped to its shape: the clip cost as much as the glass.
+
 ## 2.5.0
 
 Nothing breaks: the addition is off unless asked for, and code compiled against 2.4 keeps linking (the

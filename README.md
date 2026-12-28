@@ -327,6 +327,12 @@ The stills are drawn by a renderer of their own, made once; nothing waits for th
 viewfinder with eight surfaces, six of them over a blurred background, the GPU's time spent on the window
 went from about 60% to about 40%.
 
+Where glass is `Frosted` ([below](#quality-and-older-devices)) the still is taken already frosted, once
+for all the glass over it, and a surface is one shape filled with it. On a OnePlus Nord (Android 12) with
+six such surfaces over a camera, the GPU's time went from about 61% to about 48%, and the frames a still
+came in with stopped being the late ones. There, take panels from the still too: under that much tint
+what is live and what is a moment old are not told apart.
+
 Keep glass to the few surfaces that float (a bar, a FAB, an island, a panel); do not tile a list with
 it. The tilt sensor is only listened to while the screen is resumed, and only if you ask for it.
 
@@ -339,7 +345,7 @@ touches the same; what goes is what costs.
 | | What is drawn | Needs |
 |---|---|---|
 | `Full` | Everything: the page bent at the rim, split into its colours, the engraving lit from inside. | API 33 |
-| `Frosted` | The page frosted and a little richer in colour, under more of the body's tint. No bend, no program: one blur. | API 31 |
+| `Frosted` | The page frosted and a little richer in colour, under more of the body's tint. No bend, no program: one blur a surface, or one for all of them over a still. | API 31 |
 | `Tinted` | A tint all but opaque. Nothing drawn off-screen. | any |
 
 By default each device draws all its Android version allows, except that an Android Go or low-memory

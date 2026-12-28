@@ -1,7 +1,9 @@
 package io.github.angelomarzocchi.glass
 
+import android.graphics.BitmapShader
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -16,6 +18,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -53,6 +56,15 @@ internal class PlainGlass(private val layer: GraphicsLayer) {
     private val bitten = Path()
     private var shadowPaint: Paint? = null
 
+    private var stillPaint: Paint? = null
+    private var stillShader: BitmapShader? = null
+    private val stillMatrix = Matrix()
+    private var stillDrawn: FrostedStill? = null
+    private var stillAt = Offset.Unspecified
+    private var stillTint = Color.Unspecified
+    private var stillBody = -1f
+    private var stillSaturation = -1f
+
     private var effectFrost = -1f
     private var effectSaturation = -1f
     private var recordedSize = IntSize.Zero
@@ -80,25 +92,65 @@ internal class PlainGlass(private val layer: GraphicsLayer) {
         drawShadow(material, shape, radius, bottomRadius)
 
         val frosted = quality != GlassQuality.Tinted && Build.VERSION.SDK_INT >= 31
-        if (frosted) drawFrostedPage(backdrop, origin, material, shape, radius, bottomRadius)
-
         // More body than the full glass: with nothing bent at the rim, the tint is what says it is glass,
         // and what keeps a label readable over the page.
-        val body = if (frosted) material.tintAmount + FrostedBody else TintedBody + material.tintAmount * 0.1f
-        drawPath(outline, material.tint.copy(alpha = body.coerceIn(0f, 0.96f)))
+        val body = (if (frosted) material.tintAmount + FrostedBody else TintedBody + material.tintAmount * 0.1f).coerceIn(0f, 0.96f)
+        // A still of the page reaches the glass with a frame of its own.
+        backdrop.version
+        val still = if (frosted) backdrop.frosted else null
+        if (still != null) {
+            drawStill(still, origin - backdrop.origin, material, body)
+        } else {
+            if (frosted) drawFrostedPage(backdrop, origin, material, shape, radius, bottomRadius)
+            drawPath(outline, material.tint.copy(alpha = body))
+        }
 
-        clipPath(outline) {
-            drawSelection(lighting, dark)
-            drawLamp(material, lighting, dark, shape)
+        // A clip to the shape costs as much as drawing it: only with a light to cut.
+        if (lit(lighting)) {
+            clipPath(outline) {
+                drawSelection(lighting, dark)
+                drawLamp(material, lighting, dark, shape)
+            }
         }
         drawEdgeLight(material, lighting, shape, radius, bottomRadius)
     }
 
+    /**
+     * The glass over a page already frosted: its shape filled with the [still], [at] where the surface is
+     * on the page, the richer colours and the [body]'s tint in the same colour matrix. One shape, no
+     * layer. A page is opaque, and what is not of it is taken as black.
+     */
+    private fun DrawScope.drawStill(still: FrostedStill, at: Offset, material: GlassMaterial, body: Float) {
+        val paint = stillPaint ?: Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).also { stillPaint = it }
+        if (still !== stillDrawn || at != stillAt) {
+            val shader = stillShader?.takeIf { still === stillDrawn } ?: BitmapShader(still.image.asAndroidBitmap(), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            stillMatrix.setScale(1f / still.scale, 1f / still.scale)
+            stillMatrix.postTranslate(-at.x, -at.y)
+            shader.setLocalMatrix(stillMatrix)
+            stillShader = shader
+            paint.shader = shader
+            stillDrawn = still
+            stillAt = at
+        }
+        if (material.tint != stillTint || body != stillBody || material.saturation != stillSaturation) {
+            stillTint = material.tint
+            stillBody = body
+            stillSaturation = material.saturation
+            val seen = ColorMatrix().apply { setSaturation(material.saturation) }.array
+            for (row in 0..2) for (column in 0..2) seen[row * 5 + column] *= 1f - body
+            seen[4] = material.tint.red * body * 255f
+            seen[9] = material.tint.green * body * 255f
+            seen[14] = material.tint.blue * body * 255f
+            seen[18] = 0f
+            seen[19] = 255f
+            paint.colorFilter = ColorMatrixColorFilter(seen)
+        }
+        drawIntoCanvas { it.nativeCanvas.drawPath(outline.asAndroidPath(), paint) }
+    }
+
     /** The page under the glass, frosted, its colours a little richer, cut to the shape. */
     private fun DrawScope.drawFrostedPage(backdrop: GlassBackdrop, origin: Offset, material: GlassMaterial, shape: Rect, radius: Float, bottomRadius: Float) {
-        // A still of the page reaches the glass with a frame of its own.
-        backdrop.version
-        val frost = max(material.frost.toPx(), FallbackFrost.toPx())
+        val frost = max(material.frost.toPx(), PlainFrost.toPx())
         val reduce = if (frost >= HalfSizeFrost.toPx()) 0.5f else 1f
         if (frost != effectFrost || material.saturation != effectSaturation) {
             effectFrost = frost
@@ -309,7 +361,7 @@ private fun roundRect(shape: Rect, top: Float, bottom: Float): RoundRect =
     RoundRect(shape, topLeft = CornerRadius(top), topRight = CornerRadius(top), bottomRight = CornerRadius(bottom), bottomLeft = CornerRadius(bottom))
 
 /** At least this much frost under frosted glass: with no bend, the blur is what says it is glass. */
-private val FallbackFrost = 12.dp
+internal val PlainFrost = 12.dp
 
 /** How much more body frosted glass has than the full glass. */
 private const val FrostedBody = 0.15f

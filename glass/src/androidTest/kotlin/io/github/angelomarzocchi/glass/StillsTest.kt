@@ -1,8 +1,11 @@
 package io.github.angelomarzocchi.glass
 
+import android.graphics.Bitmap
 import android.os.Build
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -18,6 +21,7 @@ import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -81,6 +85,28 @@ class StillsTest {
             stills.wait = 2.seconds
             assertNotNull("a still after many late ones", stills.takeOne())
         }
+    }
+
+    /** A still asked for frosted comes in soft: an edge in the page is a ramp in it, and its flat parts are as they were. */
+    @Test
+    fun aFrostedStillIsSoft() = runBlocking {
+        assumeTrue("a blur needs API 31", Build.VERSION.SDK_INT >= 31)
+        fun ImageBitmap.across(): List<Int> {
+            val bitmap = asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
+            return List(bitmap.width) { android.graphics.Color.red(bitmap.getPixel(it, bitmap.height / 2)) }
+        }
+        suspend fun Stills.edge() = withContext(thread) {
+            take(density, LayoutDirection.Ltr) {
+                drawRect(Color.Black)
+                drawRect(Color.White, topLeft = Offset(size.width / 2f, 0f))
+            }
+        }
+        val sharp = Stills(size, 2.seconds).use { it.edge()!!.across() }
+        val soft = Stills(size, 2.seconds, frost = 4f).use { it.edge()!!.across() }
+        assertEquals(listOf(0, 255), sharp.slice(15..16))
+        assertTrue("the edge is still sharp: $soft", soft[15] in 60..127 && soft[16] in 128..195)
+        assertEquals(0, soft.first())
+        assertEquals(255, soft.last())
     }
 
     private fun busyFor(duration: Duration) = Thread.sleep(duration.inWholeMilliseconds)
