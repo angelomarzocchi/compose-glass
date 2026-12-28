@@ -17,6 +17,10 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.util.concurrent.Executor
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Where the room's light is, as the device turns: [DefaultKeyLight] with the phone still, carried round
@@ -46,8 +50,11 @@ public fun rememberTiltKeyLight(enabled: Boolean = true): () -> Offset {
         val gate = TiltGate()
         val matrix = FloatArray(9)
         val angles = FloatArray(3)
+        var listening = false
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
+                // A sample already on its way when it stopped: it would leave the light off its rest.
+                if (!listening) return
                 SensorManager.getRotationMatrixFromVector(matrix, event.values)
                 SensorManager.getOrientation(matrix, angles)
                 filter.update(
@@ -63,9 +70,13 @@ public fun rememberTiltKeyLight(enabled: Boolean = true): () -> Offset {
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
-        fun start() = sensors.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        fun start() {
+            listening = true
+            SensorCalls.execute { sensors.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME) }
+        }
         fun stop() {
-            sensors.unregisterListener(listener)
+            listening = false
+            SensorCalls.execute { sensors.unregisterListener(listener) }
             filter.reset()
             gate.reset()
             tilt.x = 0f
@@ -86,6 +97,15 @@ public fun rememberTiltKeyLight(enabled: Boolean = true): () -> Offset {
         }
     }
     return remember(tilt) { { keyLightFor(tilt.x, tilt.y) } }
+}
+
+/**
+ * Turning a sensor on waits for the system: over 20 ms on an older phone, a frame or two of whatever screen is
+ * arriving. One thread, so a start and the stop after it stay in order; samples still arrive on the main thread.
+ */
+private val SensorCalls: Executor by lazy {
+    ThreadPoolExecutor(1, 1, 5L, TimeUnit.SECONDS, LinkedBlockingQueue()) { Thread(it, "glass-sensors") }
+        .apply { allowCoreThreadTimeOut(true) }
 }
 
 /** The key light for a tilt of [rotationX] and [rotationY] degrees: up to 0.8 and 0.7 off its rest. */

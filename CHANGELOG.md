@@ -14,6 +14,8 @@ Nothing breaks, and nothing changes where glass is drawn in full.
   still's frost (12 dp), whatever its material asks for. Where glass is `Tinted`, which shows nothing of
   the page, no stills are taken.
 - Plain glass with no light on is no longer clipped to its shape: the clip cost as much as the glass.
+- `rememberTiltKeyLight` turns its sensor on and off from a thread of its own: the call waits for the system,
+  over 20 ms on an older phone, and the main thread waited with it at every arrival on a screen that uses it.
 
 ## 2.5.0
 
